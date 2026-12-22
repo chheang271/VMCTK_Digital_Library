@@ -307,7 +307,7 @@
   <!-- Header -->
   <header class="shadow p-4 flex flex-col items-center relative">
     <button id="themeToggle" class="absolute top-4 right-4">🌙</button>
-    <img id="logoImage" src="LOGO VMC.png" class="w-24 mb-2" alt="VMCTK Logo">
+    <img id="logoImage" src="LOGO VMC.webp" class="w-24 mb-2" alt="VMCTK Logo">
     <h1 id="mainTitle" class="text-2xl font-bold text-center">VMCTK Digital Library</h1>
     <p id="subtitle" class="text-gray-200 dark:text-gray-300 text-center">Volunteer for My Community</p>
 
@@ -321,6 +321,9 @@
           <span>🇰🇭</span><span>ខ្មែរ</span>
         </button>
       </div>
+
+      <!-- Reading Badge (auto-updates based on books read) -->
+      <div id="readingBadge" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-yellow-400 text-gray-900 shadow"></div>
 
       <!-- About the Creator button -->
       <a
@@ -370,6 +373,11 @@
         ⭐ My favorites
       </button>
     </div>
+  </section>
+
+  <!-- Quick Filter Chips -->
+  <section id="quickFilterSection" class="px-4 pb-2 flex justify-center">
+    <div id="quickFilterChips" class="flex flex-wrap justify-center gap-2 max-w-4xl"></div>
   </section>
 
   <!-- Continue Reading (auto-hidden if empty) -->
@@ -474,8 +482,8 @@
 
   <!-- About -->
   <section id="about Library of Cultivate New Idea For Digital Age" class="px-6 py-10 bg-gradient-to-r from-blue-100 to-indigo-100 dark:from-gray-800 dark:to-gray-900 text-center">
-    <img src="LOGO VMC.png" class="w-20 mx-auto mb-4 dark:hidden" alt="VMCTK Logo Light">
-    <img src="LOGO_VMC_white.png" class="w-20 mx-auto mb-4 hidden dark:block" alt="VMCTK Logo Dark">
+    <img src="LOGO VMC.webp" class="w-20 mx-auto mb-4 dark:hidden" alt="VMCTK Logo Light">
+    <img src="LOGO_VMC_white.webp" class="w-20 mx-auto mb-4 hidden dark:block" alt="VMCTK Logo Dark">
     <div id="aboutEN">
       <h2 class="text-2xl font-bold text-blue-600 dark:text-blue-400 mb-3">About Library of cultivate new idea for digital age</h2>
       <p class="max-w-2xl mx-auto text-gray-700 dark:text-gray-300 text-lg leading-relaxed">
@@ -811,6 +819,8 @@ Youth Volunteer for My Community VMC-Prey Tob High School</a></p>
 
       showBooks("All");
       renderContinueReading();
+      renderQuickFilterChips();
+      updateReadingBadge();
       const urlParams = new URLSearchParams(window.location.search);
       const targetBookId = urlParams.get("book");
       if (targetBookId) {
@@ -1245,13 +1255,13 @@ Youth Volunteer for My Community VMC-Prey Tob High School</a></p>
       document.body.classList.toggle("dark");
       const isDark = document.body.classList.contains("dark");
       themeToggle.textContent = isDark ? "☀️" : "🌙";
-      logoImage.src = isDark ? "LOGO_VMC_white.png" : "LOGO VMC.png";
+      logoImage.src = isDark ? "LOGO_VMC_white.webp" : "LOGO VMC.webp";
       localStorage.setItem("theme", isDark ? "dark" : "light");
     };
     if (localStorage.getItem("theme") === "dark") {
       document.body.classList.add("dark");
       themeToggle.textContent = "☀️";
-      logoImage.src = "LOGO_VMC_white.png";
+      logoImage.src = "LOGO_VMC_white.webp";
     }
 
     // ---- Featured left/right arrows: move exactly ONE card per click, no auto-scroll ----
@@ -1476,6 +1486,82 @@ Youth Volunteer for My Community VMC-Prey Tob High School</a></p>
         navigator.serviceWorker.register("service-worker.js").catch(() => {});
       });
     }
+
+
+    // ---- v3 Kid-Friendly UX: Quick Filter Chips & Reading Badges ----
+    const READ_COUNT_KEY = "vmctk_read_history_ids_v1";
+
+    function updateReadingBadge() {
+      const badgeEl = document.getElementById("readingBadge");
+      if (!badgeEl) return;
+      let readIds = [];
+      try { readIds = JSON.parse(localStorage.getItem(READ_COUNT_KEY) || "[]"); } catch {}
+      const count = readIds.length;
+      if (count === 0) {
+        badgeEl.classList.add("hidden");
+        return;
+      }
+      let titleEn = "🌱 Young Reader", titleKh = "🌱 អ្នកអានថ្មី";
+      if (count >= 10) { titleEn = "👑 Library Master"; titleKh = "👑 ម្ចាស់បណ្ណាល័យ"; }
+      else if (count >= 5) { titleEn = "🏆 Star Reader"; titleKh = "🏆 អ្នកអានឆ្នើម"; }
+      else if (count >= 3) { titleEn = "📚 Book Explorer"; titleKh = "📚 អ្នករុករកសៀវភៅ"; }
+
+      badgeEl.textContent = currentLang === "kh"
+        ? `${titleKh} (${count} ក្បាល)`
+        : `${titleEn} (${count} books)`;
+      badgeEl.classList.remove("hidden");
+    }
+
+    function recordReadForBadge(book) {
+      if (!book) return;
+      const idStr = String(book.ID || book._idx);
+      let readIds = [];
+      try { readIds = JSON.parse(localStorage.getItem(READ_COUNT_KEY) || "[]"); } catch {}
+      if (!readIds.includes(idStr)) {
+        readIds.push(idStr);
+        try { localStorage.setItem(READ_COUNT_KEY, JSON.stringify(readIds)); } catch {}
+      }
+      updateReadingBadge();
+    }
+
+    function renderQuickFilterChips() {
+      const container = document.getElementById("quickFilterChips");
+      if (!container || !books.length) return;
+      // Top 6 most populated categories
+      const counts = {};
+      books.forEach((b) => {
+        const c = (b.Category || "").trim();
+        if (c) counts[c] = (counts[c] || 0) + 1;
+      });
+      const topCats = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 6);
+      const allLabel = currentLang === "kh" ? "ទាំងអស់" : "All";
+
+      const items = [{ value: "All", label: `📚 ${allLabel}` }, ...topCats.map((c) => ({ value: c, label: c }))];
+      container.innerHTML = "";
+      items.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const active = currentCategory === item.value;
+        btn.className = "px-3 py-1 rounded-full text-xs font-medium transition border " + (active
+          ? "bg-blue-600 text-white border-blue-600 shadow"
+          : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600 hover:border-blue-400");
+        btn.textContent = item.label;
+        btn.onclick = () => {
+          const dd = document.getElementById("categoryDropdown");
+          if (dd) dd.value = item.value;
+          showBooks(item.value);
+          renderQuickFilterChips();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    // Hook badge recording into saveRecentBook
+    const _origSaveRecent = saveRecentBook;
+    saveRecentBook = function (book) {
+      _origSaveRecent(book);
+      recordReadForBadge(book);
+    };
 
     // Initial load
     window.onload = () => {
